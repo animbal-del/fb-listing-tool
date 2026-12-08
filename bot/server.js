@@ -265,6 +265,13 @@ const browserProxy = httpProxy.createProxyServer({
 browserProxy.on('error', (err, req, res) => {
   console.error('Browser proxy error:', err.message)
 
+  // For WebSocket upgrades `res` is a raw socket, not an HTTP response:
+  // calling setHeader on it threw and crashed the whole server (and every bot).
+  if (res && typeof res.setHeader !== 'function') {
+    try { res.destroy() } catch {}
+    return
+  }
+
   if (res && !res.headersSent) {
     res.statusCode = 502
     res.setHeader('Content-Type', 'application/json')
