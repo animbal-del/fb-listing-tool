@@ -159,7 +159,12 @@ async function main() {
     console.log('✅ Existing logged-in profile found')
   }
 
-  const trained = await runUiTraining(page, botId)
+  let trained = false
+  try {
+    trained = await runUiTraining(page, botId)
+  } catch (e) {
+    console.log(`⚠️ UI training failed: ${e.message}`)
+  }
   if (!trained) {
     console.log('⚠️ UI training was not saved. Bot will still use fallback selectors.')
   }
@@ -177,7 +182,7 @@ async function runUiTraining(page, botId) {
   await page.bringToFront()
   await sleep(2500)
 
-  const result = await page.evaluate(async (groupUrl) => {
+  const trainingFn = async (groupUrl) => {
     try {
       const old = document.getElementById('__fb-bot-training-root')
       if (old) old.remove()
@@ -400,7 +405,25 @@ async function runUiTraining(page, botId) {
     } catch (e) {
       return { saved: false, error: e.message }
     }
-  }, TRAINING_GROUP_URL)
+  }
+
+  // Facebook sometimes redirects (e.g. a "Continue" interstitial) while we read the page
+  let result
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      await page.waitForLoadState('domcontentloaded', { timeout: 30000 }).catch(() => {})
+      if (!page.url().includes('/groups/')) {
+        await page.goto(TRAINING_GROUP_URL, { waitUntil: 'domcontentloaded', timeout: 30000 })
+      }
+      await sleep(2500)
+      result = await page.evaluate(trainingFn, TRAINING_GROUP_URL)
+      break
+    } catch (e) {
+      if (attempt === 3 || !/Execution context was destroyed|navigation/i.test(e.message)) throw e
+      console.log(`   Page changed while reading it (attempt ${attempt}) — retrying...`)
+      await sleep(3000)
+    }
+  }
 
   if (!result?.saved) return false
 
