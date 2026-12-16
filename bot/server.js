@@ -159,13 +159,14 @@ function httpGet(url, timeoutMs = 2500) {
   })
 }
 
-// True once x11vnc on 5901 answers with its RFB greeting (the noVNC page can load before this)
+// True once x11vnc accepts connections on 5901 (the noVNC page can load seconds before this).
+// Only check the port opens: x11vnc may not greet a direct probe promptly.
 function isVncServerReady(timeoutMs = 1500) {
   return new Promise(resolve => {
     const sock = net.connect({ host: '127.0.0.1', port: 5901 })
     const done = ok => { sock.destroy(); resolve(ok) }
     sock.setTimeout(timeoutMs, () => done(false))
-    sock.once('data', d => done(String(d).startsWith('RFB')))
+    sock.once('connect', () => done(true))
     sock.once('error', () => done(false))
   })
 }
@@ -212,7 +213,7 @@ async function startRemoteDesktop({ forceRestart = false } = {}) {
 
   runDetached('bash', [join(__dir, 'start-remote-login-session.sh')])
 
-  const ready = await waitForRemoteDesktopReady(15000)
+  const ready = await waitForRemoteDesktopReady(30000)
   if (!ready) {
     throw new Error('Remote desktop failed to become ready on port 6080')
   }
