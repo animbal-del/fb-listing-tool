@@ -9,6 +9,7 @@ import { existsSync } from 'fs'
 import { fileURLToPath } from 'url'
 import { dirname, join } from 'path'
 import http from 'http'
+import net from 'net'
 import httpProxy from 'http-proxy'
 import 'dotenv/config'
 
@@ -158,10 +159,22 @@ function httpGet(url, timeoutMs = 2500) {
   })
 }
 
+// True once x11vnc on 5901 answers with its RFB greeting (the noVNC page can load before this)
+function isVncServerReady(timeoutMs = 1500) {
+  return new Promise(resolve => {
+    const sock = net.connect({ host: '127.0.0.1', port: 5901 })
+    const done = ok => { sock.destroy(); resolve(ok) }
+    sock.setTimeout(timeoutMs, () => done(false))
+    sock.once('data', d => done(String(d).startsWith('RFB')))
+    sock.once('error', () => done(false))
+  })
+}
+
 async function isRemoteDesktopHealthy() {
   try {
     const res = await httpGet('http://127.0.0.1:6080/vnc.html', 2000)
-    return res.statusCode === 200 && String(res.body || '').includes('noVNC')
+    if (!(res.statusCode === 200 && String(res.body || '').includes('noVNC'))) return false
+    return await isVncServerReady()
   } catch {
     return false
   }

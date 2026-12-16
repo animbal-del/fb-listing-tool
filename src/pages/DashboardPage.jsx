@@ -1128,12 +1128,20 @@ function BotCard({ bot, campaigns, serverOnline, onEdit, onDelete, onRefresh }) 
 
   const doLogin = async () => {
     setBusy('login')
+    // Open the tab during the click itself: browsers block window.open after an await
+    const viewer = window.open('about:blank', '_blank')
     try {
       const data = await loginBot(bot.id)
-      if (data?.viewer_url) openRemoteBrowser()
+      if (data?.viewer_url) {
+        if (viewer && !viewer.closed) viewer.location.href = REMOTE_VIEWER_URL
+        else openRemoteBrowser()
+      } else {
+        viewer?.close()
+      }
       onRefresh()
       setLogOpen(true)
     } catch (err) {
+      viewer?.close()
       alert(err.message || 'Could not open remote login session')
     } finally {
       setBusy(null)
